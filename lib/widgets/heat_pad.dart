@@ -18,13 +18,14 @@ class HeatPad extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final focus = game.focus;
+    final pile = game.visiblePile;
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       children: [
-        _section(context, l.numbers, numbersForMode(game.mode), dark, focus),
+        _section(context, l.numbers, numbersForMode(game.mode), dark, focus, pile),
         _section(
-            context, l.modifiers, modifiersForMode(game.mode), dark, focus),
-        _section(context, l.actions, actionsForMode(game.mode), dark, focus),
+            context, l.modifiers, modifiersForMode(game.mode), dark, focus, pile),
+        _section(context, l.actions, actionsForMode(game.mode), dark, focus, pile),
       ],
     );
   }
@@ -35,6 +36,7 @@ class HeatPad extends StatelessWidget {
     List<CardId> ids,
     bool dark,
     dynamic focus,
+    Map<CardId, int> pile,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,9 +57,9 @@ class HeatPad extends StatelessWidget {
           ),
           itemBuilder: (ctx, i) {
             final id = ids[i];
-            final rem = game.remaining[id] ?? 0;
+            final rem = pile[id] ?? 0;
             final start = startCount(id, game.mode);
-            final heat = heatFor(focus, id, game.remaining, game.mode);
+            final heat = heatFor(focus, id, pile, game.mode);
             final ui = switch (heat) {
               HeatKind.killer => HeatUi.killer,
               HeatKind.safeNumber => HeatUi.safe,

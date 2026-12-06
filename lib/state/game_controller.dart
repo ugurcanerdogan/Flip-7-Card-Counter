@@ -101,7 +101,21 @@ class GameController extends ChangeNotifier {
   PlayerStats? stats;
 
   int get deckStart => fullDeckSize(mode);
-  int get deckLeft => mapTotal(remaining);
+
+  /// Cards that can still be drawn. When the live pile is empty this is the
+  /// discard waiting to be shuffled back in; cards in front of players stay out.
+  int get deckLeft => mapTotal(_visiblePile());
+
+  int drawable(CardId id) => _visiblePile()[id] ?? 0;
+
+  Map<CardId, int> get visiblePile => _visiblePile();
+
+  Map<CardId, int> _visiblePile() {
+    if (mapTotal(remaining) > 0 || mapTotal(discard) == 0) return remaining;
+    final pile = copyCounts(remaining);
+    addCounts(pile, discard);
+    return pile;
+  }
   Player get current => players[currentIndex];
   int get focusIndex => viewMe ? meIndex : currentIndex;
   Player get focus => players[focusIndex];
@@ -244,15 +258,15 @@ class GameController extends ChangeNotifier {
   void undo() {
     if (_undo.isEmpty) return;
     _restore(_undo.removeLast());
-    if (log.isNotEmpty) log.removeLast();
+    _trimLog();
     _refreshStats();
   }
 
   void undoTo(int undoIndex) {
     while (_undo.length > undoIndex) {
       _restore(_undo.removeLast());
-      if (log.isNotEmpty) log.removeLast();
     }
+    _trimLog();
     _refreshStats();
   }
 
@@ -284,6 +298,7 @@ class GameController extends ChangeNotifier {
     _pendingModifier = null;
     _actionQueue.clear();
     _log('Round $round. ${players[currentIndex].name} starts.');
+    _ensureDrawPile();
     _refreshStats();
   }
 
@@ -300,11 +315,10 @@ class GameController extends ChangeNotifier {
 
   String? tapCard(CardId id) {
     if (!canTapCards) return 'Cannot tap now';
-    if ((remaining[id] ?? 0) <= 0) return 'None left';
-    _ensureDrawPile();
-    if ((remaining[id] ?? 0) <= 0) return 'None left';
+    if (drawable(id) <= 0) return 'None left';
 
     _pushUndo();
+    _ensureDrawPile();
     remaining[id] = remaining[id]! - 1;
     _buzz(HapticFeedback.selectionClick);
 
@@ -320,17 +334,19 @@ class GameController extends ChangeNotifier {
       }
     }
 
+    String? outcome;
     if (id.isAction) {
       if (players[currentIndex].pendingDraws > 0) {
         _actionQueue.add(id);
         _afterNumberOrMod(id, result);
-        return null;
+      } else {
+        outcome = _beginAction(id, result);
       }
-      return _beginAction(id, result);
+    } else {
+      _afterNumberOrMod(id, result);
     }
-
-    _afterNumberOrMod(id, result);
-    return null;
+    _ensureDrawPile();
+    return outcome;
   }
 
   void _afterNumberOrMod(CardId id, DrawResult result) {
@@ -466,6 +482,7 @@ class GameController extends ChangeNotifier {
 
   void _discardAction(CardId id) {
     discard[id] = (discard[id] ?? 0) + 1;
+    _ensureDrawPile();
   }
 
   void resolveFreeze(int target) {
@@ -776,10 +793,18 @@ class GameController extends ChangeNotifier {
 
   void _ensureDrawPile() {
     if (mapTotal(remaining) > 0) return;
+    if (mapTotal(discard) <= 0) return;
     addCounts(remaining, discard);
     discard.clear();
     reshuffled = true;
     _log('Draw pile empty — discard reshuffled (cards in play stay out).');
+    _refreshStats();
+  }
+
+  void _trimLog() {
+    while (log.isNotEmpty && log.last.undoIndex > _undo.length) {
+      log.removeLast();
+    }
   }
 
   void _pushUndo() {
@@ -832,14 +857,15 @@ class GameController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    final livePile = mapTotal(remaining) > 0 || mapTotal(discard) == 0;
     stats = _statsEngine.compute(
       focus: focus,
       all: players,
       focusIndex: focusIndex,
       mode: mode,
       brutal: brutal,
-      remaining: remaining,
-      discard: discard,
+      remaining: livePile ? remaining : _visiblePile(),
+      discard: livePile ? discard : <CardId, int>{},
     );
     notifyListeners();
   }
