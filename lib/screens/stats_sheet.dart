@@ -227,7 +227,7 @@ Widget _remainTable(
         DataRow(
           cells: [
             DataCell(Text(id.longName)),
-            DataCell(Text('${game.remaining[id] ?? 0}')),
+            DataCell(Text('${game.drawable(id)}')),
             DataCell(Text('${startCount(id, game.mode)}')),
           ],
         ),
