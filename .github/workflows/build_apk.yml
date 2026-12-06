@@ -52,3 +52,13 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update APK in releases folder
+        run: |
+          mkdir -p releases
+          cp build/app/outputs/flutter-apk/app-release.apk releases/Flip7CardCounter.apk
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add releases/Flip7CardCounter.apk
+          git diff --quiet && git diff --staged --quiet || git commit -m "chore: auto-update releases/Flip7CardCounter.apk [skip ci]"
+          git push
